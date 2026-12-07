@@ -22,19 +22,20 @@ import (
 type Server struct {
 	version string
 
-	mu                sync.RWMutex
-	config            model.Config
-	status            model.RuntimeStatus
-	logLines          []string
-	workspaceStatus   map[string]model.RuntimeStatus
-	workspaceLogs     map[string][]string
-	workspaceCreateMu sync.Mutex
-	workspaceMetaMu   sync.Mutex
-	workspaceLocks    workspaceLockManager
-	maxWorkspaces     int
-	publishedCreateMu sync.Mutex
-	maxPublications   int
-	logWriteMu        sync.Mutex
+	mu                 sync.RWMutex
+	config             model.Config
+	status             model.RuntimeStatus
+	logLines           []string
+	workspaceStatus    map[string]model.RuntimeStatus
+	workspaceLogs      map[string][]string
+	workspaceCreateMu  sync.Mutex
+	managedWorkspaceMu sync.Mutex
+	workspaceMetaMu    sync.Mutex
+	workspaceLocks     workspaceLockManager
+	maxWorkspaces      int
+	publishedCreateMu  sync.Mutex
+	maxPublications    int
+	logWriteMu         sync.Mutex
 
 	refreshMu    sync.Mutex
 	refreshRuns  map[string]chan struct{}

@@ -456,9 +456,6 @@ func validateServeSecurity(cfg model.Config) error {
 	if token == "" {
 		return fmt.Errorf("SUBCONV_ACCESS_TOKEN is required for a non-loopback listener; set SUBCONV_ALLOW_INSECURE_PUBLIC=true only for an explicitly insecure local preview")
 	}
-	if token != "" && len(token) < 24 {
-		return fmt.Errorf("SUBCONV_ACCESS_TOKEN must contain at least 24 characters for a non-loopback listener")
-	}
 	return nil
 }
 

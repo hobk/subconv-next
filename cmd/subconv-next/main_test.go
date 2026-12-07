@@ -185,12 +185,12 @@ func TestServeOverridesRejectInvalidEnvPort(t *testing.T) {
 	}
 }
 
-func TestValidateServeSecurityRejectsWeakPublicToken(t *testing.T) {
+func TestValidateServeSecurityAcceptsShortPublicToken(t *testing.T) {
 	cfg := model.DefaultConfig()
 	cfg.Service.ListenAddr = "0.0.0.0"
-	cfg.Service.AccessToken = "too-short"
-	if err := validateServeSecurity(cfg); err == nil || !strings.Contains(err.Error(), "24 characters") {
-		t.Fatalf("validateServeSecurity() error = %v, want minimum token length error", err)
+	cfg.Service.AccessToken = "short-token"
+	if err := validateServeSecurity(cfg); err != nil {
+		t.Fatalf("validateServeSecurity(short configured token) error = %v", err)
 	}
 
 	cfg.Service.AccessToken = ""

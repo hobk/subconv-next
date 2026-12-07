@@ -1752,6 +1752,7 @@ func TestConfigRequiresWorkspace(t *testing.T) {
 
 func TestWorkspaceCreateAndDelete(t *testing.T) {
 	cfg := model.DefaultConfig()
+	cfg.Service.PublicConverter = true // Exercise anonymous, isolated workspace lifecycle.
 	server, cfg := newTestServer(t, cfg)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/workspaces", nil)
@@ -1810,6 +1811,7 @@ func TestWorkspaceCreateAndDelete(t *testing.T) {
 
 func TestWorkspaceCreationStopsAtConfiguredCapacity(t *testing.T) {
 	cfg := model.DefaultConfig()
+	cfg.Service.PublicConverter = true // Anonymous workspaces remain capacity-limited.
 	server, _ := newTestServer(t, cfg)
 	server.maxWorkspaces = 1
 	handler := server.Handler()

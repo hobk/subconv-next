@@ -16,7 +16,7 @@ SubConv Next is a self-hosted subscription converter. It does not provide a publ
 - A published `/s/{token}/...` URL can only download rendered YAML. It cannot restore editable source configuration in public mode. Browser-local drafts use a separate random `publish_id` capability when rebinding an existing publication.
 - `SUBCONV_TRUST_PROXY_HEADERS=true` is safe only when the backend is reachable exclusively through a trusted proxy that rewrites forwarding headers. Otherwise clients can spoof their rate-limit identity.
 - `SUBCONV_ALLOW_INSECURE_PUBLIC=true` is an explicit passwordless preview override. It exposes every management operation to reachable clients and is not a production security boundary.
-- A non-loopback listener requires a management token of at least 24 characters at startup. Private-network and Docker bridge source addresses do not bypass authentication. A tokenless non-loopback preview requires the explicit `SUBCONV_ALLOW_INSECURE_PUBLIC=true` override and must remain local-only.
+- A non-loopback listener requires a non-empty management token at startup. This custom build accepts shorter tokens, so operators must choose a long random value for public deployments. Failed login attempts are limited to five per minute per client IP. Private-network and Docker bridge source addresses do not bypass authentication. A tokenless non-loopback preview requires the explicit `SUBCONV_ALLOW_INSECURE_PUBLIC=true` override and must remain local-only.
 - Put public deployments behind a TLS reverse proxy or VPN and do not expose the backend port directly. A reverse proxy must preserve the incoming `Authorization` header.
 - `/healthz` is intentionally unauthenticated and returns only basic service health.
 

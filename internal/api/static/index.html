@@ -218,6 +218,20 @@
                 </div>
 
                 <div id="rule-custom-panel" class="rule-subpanel hidden">
+                  <section class="custom-rule-editor-panel">
+                    <div class="sub-section-title"><span>出口策略组</span></div>
+                    <p class="field-help">创建固定出口或主备故障转移组，再在下方自定义规则选择该组。故障转移按照成员从上到下的优先级探测，主节点可用时优先使用主节点。</p>
+                    <div id="policy-group-list" class="custom-rule-list"></div>
+                    <input id="policy-group-edit-index" type="hidden" />
+                    <div class="field"><label for="policy-group-name">策略组名称</label><input id="policy-group-name" type="text" placeholder="例如 AI 固定出口" /></div>
+                    <div class="field"><label for="policy-group-type">出口策略</label><select id="policy-group-type"><option value="fallback">故障转移（主备优先顺序）</option><option value="select">手动选择（也可仅一个节点）</option><option value="url-test">自动测速（最低延迟）</option><option value="relay">链式代理</option></select></div>
+                    <div class="field"><label for="policy-node-select">添加已保存节点</label><select id="policy-node-select"><option value="">请选择节点</option></select><div class="rule-actions-row"><button id="policy-load-nodes-btn" class="ghost-button small-button" type="button">加载已保存节点</button><button id="policy-add-node-btn" class="ghost-button small-button" type="button">添加到成员</button></div></div>
+                    <div class="field"><label for="policy-group-members">成员顺序（每行一个节点引用）</label><textarea id="policy-group-members" rows="4" class="code-textarea" placeholder="主节点&#10;备用节点 1&#10;备用节点 2"></textarea><p class="field-help">通过上方下拉添加节点，保留每行末尾的节点 ID；可以调整行顺序。新节点需先保存发布再加载。也支持直接填写 YAML 中的完整节点名。</p></div>
+                    <div class="field"><label for="policy-group-url">探测 URL</label><input id="policy-group-url" type="url" value="https://www.gstatic.com/generate_204" /></div>
+                    <div class="field"><label for="policy-group-interval">探测间隔（秒）</label><input id="policy-group-interval" type="number" min="15" value="60" /></div>
+                    <div class="rule-actions-row"><button id="policy-save-group-btn" class="primary-button" type="button">保存策略组</button><button id="policy-reset-group-btn" class="ghost-button" type="button">新建策略组</button></div>
+                  </section>
+
                   <section class="custom-rule-editor-panel direct-rule-panel">
                     <div class="sub-section-title">
                       <span class="section-badge" data-icon-name="code"></span>

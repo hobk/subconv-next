@@ -25,6 +25,7 @@ type workspaceMeta struct {
 	CreatedAt            time.Time `json:"created_at"`
 	LastAccessAt         time.Time `json:"last_access_at,omitempty"`
 	PublishID            string    `json:"publish_id,omitempty"`
+	Persistent           bool      `json:"persistent,omitempty"`
 	LegacyExpiresAt      time.Time `json:"expires_at,omitempty"`
 	LegacyPublishedToken string    `json:"published_token,omitempty"`
 	LegacyPublishedAt    time.Time `json:"published_at,omitempty"`
@@ -47,6 +48,7 @@ var (
 	errWorkspaceNotFound     = errors.New("workspace not found or expired")
 	errWorkspaceLimitReached = errors.New("workspace limit reached")
 	errWorkspaceInvalidMeta  = errors.New("invalid workspace metadata")
+	errPersistentWorkspace   = errors.New("the shared server workspace cannot be deleted")
 )
 
 const (
@@ -181,6 +183,71 @@ func (s *Server) createWorkspace() (workspaceRef, error) {
 	return ref, nil
 }
 
+// getOrCreateManagedWorkspace returns the single server-owned workspace used by
+// authenticated management sessions. Unlike anonymous converter workspaces,
+// this workspace is shared by every device and is never removed by TTL cleanup.
+// On upgrade it adopts the best existing workspace, preferring a live published
+// subscription so an existing client URL keeps working.
+func (s *Server) getOrCreateManagedWorkspace() (workspaceRef, error) {
+	s.managedWorkspaceMu.Lock()
+	defer s.managedWorkspaceMu.Unlock()
+
+	entries, err := os.ReadDir(s.workspaceRootDir())
+	if err != nil && !os.IsNotExist(err) {
+		return workspaceRef{}, fmt.Errorf("read workspace root: %w", err)
+	}
+
+	var selected *workspaceRef
+	selectedPriority := -1
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		ref, loadErr := s.loadWorkspaceByHash(entry.Name())
+		if loadErr != nil {
+			continue
+		}
+		priority := 1 // Preserve the most recently used empty workspace as a last resort.
+		if s.workspaceHasConfigData(ref) {
+			priority = 2
+		}
+		if s.workspaceHasPublishedRefreshBinding(ref) {
+			priority = 3
+		}
+		if ref.Meta.Persistent {
+			priority = 4
+		}
+		if selected == nil || priority > selectedPriority || (priority == selectedPriority && ref.Meta.LastAccessAt.After(selected.Meta.LastAccessAt)) {
+			copy := ref
+			selected = &copy
+			selectedPriority = priority
+		}
+	}
+
+	if selected == nil {
+		created, createErr := s.createWorkspace()
+		if createErr != nil {
+			return workspaceRef{}, createErr
+		}
+		selected = &created
+	}
+	if !selected.Meta.Persistent {
+		selected.Meta.Persistent = true
+		if err := s.saveWorkspaceMeta(*selected); err != nil {
+			return workspaceRef{}, fmt.Errorf("mark shared workspace persistent: %w", err)
+		}
+	}
+	return s.loadWorkspace(selected.ID)
+}
+
+func (s *Server) workspaceHasConfigData(ref workspaceRef) bool {
+	cfg, err := s.loadWorkspaceConfig(ref)
+	if err != nil {
+		return false
+	}
+	return len(cfg.Subscriptions) > 0 || len(cfg.Inline) > 0 || len(cfg.Render.CustomRules) > 0 || len(cfg.Render.AdditionalRules) > 0 || len(cfg.Render.CustomProxyGroups) > 0
+}
+
 func (s *Server) activeWorkspaceCount() (int, error) {
 	entries, err := os.ReadDir(s.workspaceRootDir())
 	if err != nil {
@@ -301,6 +368,9 @@ func (s *Server) loadWorkspaceNoTouch(id string) (workspaceRef, error) {
 	if ref.Meta.LastAccessAt.IsZero() {
 		ref.Meta.LastAccessAt = legacyWorkspaceLastAccess(ref.Meta, s.snapshotConfig().Service.WorkspaceTTLSeconds)
 	}
+	if ref.Meta.Persistent && s.snapshotConfig().Service.PublicConverter {
+		return workspaceRef{}, errWorkspaceNotFound
+	}
 	// Keep the deletion policy consistent with cleanupExpiredWorkspaces:
 	// workspaces backing a live published subscription are pinned and must
 	// survive both periodic cleanup and read-time expiry handling.
@@ -355,6 +425,9 @@ func (s *Server) touchWorkspace(ref *workspaceRef) error {
 }
 
 func (s *Server) workspaceExpiresAt(meta workspaceMeta) time.Time {
+	if meta.Persistent {
+		return time.Time{}
+	}
 	ttl := s.effectiveWorkspaceTTLSeconds()
 	if ttl <= 0 {
 		return time.Time{}
@@ -376,6 +449,9 @@ func (s *Server) effectiveWorkspaceTTLSeconds() int {
 }
 
 func (s *Server) workspaceExpired(meta workspaceMeta) bool {
+	if meta.Persistent {
+		return false
+	}
 	expiresAt := s.workspaceExpiresAt(meta)
 	if expiresAt.IsZero() {
 		return false
@@ -445,6 +521,9 @@ func (s *Server) deleteWorkspace(id string) error {
 	ref, err := s.loadWorkspaceNoTouch(id)
 	if err != nil {
 		return err
+	}
+	if ref.Meta.Persistent {
+		return errPersistentWorkspace
 	}
 	return s.removeWorkspace(ref)
 }

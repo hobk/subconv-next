@@ -14,7 +14,7 @@ const (
 	managementRateWindow           = time.Minute
 	managementRateLimit            = 240
 	expensiveRateLimit             = 30
-	authFailureRateLimit           = 20
+	authFailureRateLimit           = 5
 	anonymousRateLimit             = 120
 	anonymousExpensiveRateLimit    = 20
 	anonymousWorkspaceRateLimit    = 6

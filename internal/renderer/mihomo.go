@@ -928,10 +928,22 @@ func buildProxyGroups(nodes []model.NodeIR, template string, customGroups []mode
 		if !group.Enabled {
 			continue
 		}
+		groupType := strings.ToLower(strings.TrimSpace(group.Type))
+		members := resolveManagedGroupMembers(group.Members, regularNodes)
+		if isAutoProxyGroup(mihomoProxyGroup{Type: groupType}) {
+			realNames := stringSet(regularNames)
+			members = filterProxyRefs(members, func(ref string) bool {
+				_, ok := realNames[ref]
+				return ok
+			})
+		}
+		if len(members) == 0 {
+			return nil, fmt.Errorf("custom proxy-group %q has no available members; check its node references", group.Name)
+		}
 		if err := addGroup(mihomoProxyGroup{
 			Name:     group.Name,
-			Type:     strings.ToLower(strings.TrimSpace(group.Type)),
-			Proxies:  append([]string(nil), group.Members...),
+			Type:     groupType,
+			Proxies:  members,
 			URL:      strings.TrimSpace(group.URL),
 			Interval: group.Interval,
 		}); err != nil {
@@ -940,6 +952,30 @@ func buildProxyGroups(nodes []model.NodeIR, template string, customGroups []mode
 	}
 
 	return sanitizeGeneratedProxyGroups(groups, regularNames), nil
+}
+
+// resolveManagedGroupMembers maps persistent node references selected in the UI
+// to the exact final YAML name, including source prefixes and dedupe suffixes.
+// A removed/disabled node is omitted so the ordered backup can take over.
+func resolveManagedGroupMembers(members []string, nodes []model.NodeIR) []string {
+	names := map[string]string{}
+	for _, node := range nodes {
+		if node.ID != "" {
+			names[node.ID] = node.Name
+		}
+	}
+	resolved := make([]string, 0, len(members))
+	for _, member := range members {
+		member = strings.TrimSpace(member)
+		if index := strings.LastIndex(member, " [node:"); index >= 0 && strings.HasSuffix(member, "]") {
+			if name, ok := names[member[index+7:len(member)-1]]; ok {
+				resolved = append(resolved, name)
+			}
+			continue
+		}
+		resolved = append(resolved, member)
+	}
+	return uniqueOrdered(resolved)
 }
 
 func shouldGenerateRegionProxyGroups(groupOpt model.GroupOptions) bool {

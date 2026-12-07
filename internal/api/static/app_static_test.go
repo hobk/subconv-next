@@ -619,3 +619,43 @@ func TestBuiltinRulesExposeAethersailorAdditions(t *testing.T) {
 		}
 	}
 }
+
+func TestPersistentWorkspaceUIExplainsSharedServerStorage(t *testing.T) {
+	app := readAppJS(t)
+	for _, needle := range []string{
+		"response.persistent === true",
+		"applyDraftState(\"server_managed\", null)",
+		"云端共享配置",
+		"所有登录设备共用同一份配置",
+		"服务端持久化 · 多设备共享 · 不随会话过期",
+	} {
+		if !strings.Contains(app, needle) {
+			t.Fatalf("app.js missing server-managed workspace marker %q", needle)
+		}
+	}
+}
+
+func TestPolicyGroupEditorPersistsOrderedMembersAndTargets(t *testing.T) {
+	app := readAppJS(t)
+	for _, marker := range []string{
+		"function savePolicyGroup()",
+		"custom_proxy_groups: !activeOnly || activeMode",
+		"deepClone(render.custom_proxy_groups)",
+		"policy-group-members",
+		"state.customGroups.filter",
+		"保存并发布",
+	} {
+		if !strings.Contains(app, marker) {
+			t.Fatalf("missing policy group editor marker %q", marker)
+		}
+	}
+	html, err := os.ReadFile("index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range []string{"policy-group-type", "policy-node-select", "policy-group-members", "value=\"fallback\"", "policy-save-group-btn"} {
+		if !strings.Contains(string(html), marker) {
+			t.Fatalf("missing policy group control %q", marker)
+		}
+	}
+}

@@ -1324,3 +1324,12 @@ func assertEqualProxies(t *testing.T, got, want []string) {
 		}
 	}
 }
+
+func TestResolveManagedGroupMembersKeepsPriorityAfterRename(t *testing.T) {
+	nodes := []model.NodeIR{{ID: "backup", Name: "[Source] new backup"}, {ID: "primary", Name: "[Source] new primary"}}
+	members := []string{"old primary [node:primary]", "old backup [node:backup]", "gone [node:removed]"}
+	got := resolveManagedGroupMembers(members, nodes)
+	if len(got) != 2 || got[0] != nodes[1].Name || got[1] != nodes[0].Name {
+		t.Fatalf("managed members = %v", got)
+	}
+}

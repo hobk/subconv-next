@@ -14,7 +14,7 @@ SubConv Next supports local, trusted-LAN, and workspace-isolated public converte
 
 The Web UI exchanges the access token on `/login` for a signed, HttpOnly, SameSite session cookie. Unsafe browser requests also require a session-bound CSRF token. API clients may use `Authorization: Bearer <token>` or send HTTP Basic credentials proactively. `/healthz` and bearer-style `/s/{token}/...` subscription links remain outside the management login boundary. Tokens must never be passed in API query parameters.
 
-Every non-loopback listener requires an access token of at least 24 characters. Loopback, private-network, and Docker bridge source addresses do not bypass this boundary. `SUBCONV_ALLOW_INSECURE_PUBLIC=true` is only an explicit local-preview escape hatch.
+Every non-loopback listener requires a non-empty access token (a long random value is recommended). Loopback, private-network, and Docker bridge source addresses do not bypass this boundary. `SUBCONV_ALLOW_INSECURE_PUBLIC=true` is only an explicit local-preview escape hatch.
 
 `SUBCONV_PUBLIC_CONVERTER=true` allows passwordless use of the converter allowlist. Anonymous state is isolated by cryptographically random workspace capabilities, and publication management requires the owning workspace capability. `SUBCONV_ALLOW_INSECURE_PUBLIC=true` disables the full management boundary and is not supported for Internet-facing production use.
 

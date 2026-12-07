@@ -669,11 +669,13 @@ const state = {
   ruleMode: "balanced",
   enabledRules: new Set(RULE_PRESETS.balanced),
   customRules: [],
+  customGroups: [],
   additionalRules: [],
   externalConfig: { ...DEFAULT_RENDER.external_config },
   generatedUrl: "",
   workspaceId: "",
   workspaceExpiresAt: "",
+  persistentWorkspace: false,
   draftMode: "privacy",
   hasLocalDraft: false,
   activeLocalDraftId: "",
@@ -839,6 +841,16 @@ async function init() {
 }
 
 function bindEvents() {
+  document.getElementById("policy-save-group-btn").addEventListener("click", savePolicyGroup);
+  document.getElementById("policy-reset-group-btn").addEventListener("click", resetPolicyGroupForm);
+  document.getElementById("policy-load-nodes-btn").addEventListener("click", async () => {
+    await loadNodes();
+    renderPolicyGroupChoices();
+  });
+  document.getElementById("policy-add-node-btn").addEventListener("click", () => {
+    const value = getValue("policy-node-select");
+    if (value) setValue("policy-group-members", [...new Set([...policyGroupMembers(), value])].join("\n"));
+  });
   document.querySelectorAll("[data-workspace]").forEach((button) => {
     button.addEventListener("click", () =>
       switchWorkspace(button.dataset.workspace),
@@ -1383,11 +1395,13 @@ function applyDefaultState() {
   state.ruleMode = DEFAULT_RENDER.rule_mode;
   state.enabledRules = new Set(DEFAULT_RENDER.enabled_rules);
   state.customRules = [];
+  state.customGroups = [];
   state.additionalRules = [];
   state.externalConfig = { ...DEFAULT_RENDER.external_config };
   state.generatedUrl = "";
   state.workspaceId = "";
   state.workspaceExpiresAt = "";
+  state.persistentWorkspace = false;
   state.draftMode = "privacy";
   state.hasLocalDraft = false;
   state.activeLocalDraftId = "";
@@ -1466,12 +1480,17 @@ function applyDefaultState() {
 }
 
 async function initializeWorkspaceSession() {
-  await createNewWorkspace({ preserveDraftState: false });
-  const storedDraft = loadLocalDraft();
-  if (storedDraft) {
-    applyDraftState("draft_detected", storedDraft);
+  const created = await createNewWorkspace({ preserveDraftState: false });
+  if (!created) return;
+  if (state.persistentWorkspace) {
+    applyDraftState("server_managed", null);
   } else {
-    applyDraftState("privacy", null);
+    const storedDraft = loadLocalDraft();
+    if (storedDraft) {
+      applyDraftState("draft_detected", storedDraft);
+    } else {
+      applyDraftState("privacy", null);
+    }
   }
   renderSessionBanner();
   await reloadWorkspaceData();
@@ -1489,7 +1508,10 @@ async function createNewWorkspace(options = {}) {
   applyDefaultState();
   state.workspaceId = response.workspace_id || "";
   state.workspaceExpiresAt = response.expires_at || "";
-  if (draftSnapshot) {
+  state.persistentWorkspace = response.persistent === true;
+  if (state.persistentWorkspace) {
+    applyDraftState("server_managed", null);
+  } else if (draftSnapshot) {
     restoreDraftState(draftSnapshot);
   }
   renderSessionBanner();
@@ -1500,25 +1522,34 @@ function renderSessionBanner() {
   const banner = document.getElementById("session-banner");
   if (!banner) return;
 
-  const mode = state.draftMode || "privacy";
+  const mode = state.persistentWorkspace ? "server_managed" : (state.draftMode || "privacy");
   const meta = state.localDraftMeta;
-  const draftCount = loadLocalDrafts().length;
-  let title = "隐私会话";
-  let description = "配置仅保留在当前页面，刷新后自动清除。";
-  let metaLine = "";
-  const restorePublishedButton = state.publicConverter
+  const draftCount = state.persistentWorkspace ? 0 : loadLocalDrafts().length;
+  let title = state.persistentWorkspace ? "云端共享配置" : "隐私会话";
+  let description = state.persistentWorkspace
+    ? "节点、规则和策略保存在服务端；所有登录设备共用同一份配置。修改完成后点击「保存并发布」，客户端更新原订阅即可。"
+    : "配置仅保留在当前页面，刷新后自动清除。";
+  let metaLine = state.persistentWorkspace ? "服务端持久化 · 多设备共享 · 不随会话过期" : "";
+  const restorePublishedButton = state.publicConverter || state.persistentWorkspace
     ? ""
     : '<button id="restore-published-link-btn" class="secondary-button small-button" type="button">从订阅链接恢复</button>';
-  let buttons = `
-    <button id="save-local-draft-btn" class="ghost-button small-button" type="button">保存草稿</button>
-    <button id="export-config-btn" class="ghost-button small-button" type="button">导出配置</button>
-    <button id="import-config-btn" class="ghost-button small-button" type="button">导入配置</button>
-    ${draftCount ? '<button id="manage-local-drafts-btn" class="ghost-button small-button" type="button">管理草稿</button>' : ""}
-    ${restorePublishedButton}
-    <button id="clear-session-btn" class="danger-ghost-button small-button" type="button">清空会话</button>
-  `;
+  let buttons = state.persistentWorkspace
+    ? `
+      <button id="export-config-btn" class="ghost-button small-button" type="button">导出配置</button>
+      <button id="import-config-btn" class="ghost-button small-button" type="button">导入配置</button>
+    `
+    : `
+      <button id="save-local-draft-btn" class="ghost-button small-button" type="button">保存草稿</button>
+      <button id="export-config-btn" class="ghost-button small-button" type="button">导出配置</button>
+      <button id="import-config-btn" class="ghost-button small-button" type="button">导入配置</button>
+      ${draftCount ? '<button id="manage-local-drafts-btn" class="ghost-button small-button" type="button">管理草稿</button>' : ""}
+      ${restorePublishedButton}
+      <button id="clear-session-btn" class="danger-ghost-button small-button" type="button">清空会话</button>
+    `;
 
-  if (mode === "draft_detected") {
+  if (state.persistentWorkspace) {
+    // All management devices edit this server-owned workspace directly.
+  } else if (mode === "draft_detected") {
     title = draftCount > 1 ? `发现 ${draftCount} 个本机草稿` : "发现本机草稿";
     description = draftCount > 1 ? "可恢复最近更新的草稿，或打开管理器选择。" : "这是之前手动保存到本机浏览器的配置，是否恢复？";
     metaLine = formatDraftMetaLine(meta);
@@ -1844,6 +1875,10 @@ function applyPublishedStatus(response) {
 }
 
 async function restoreLocalDraft(id = "") {
+  if (state.persistentWorkspace) {
+    showToast("当前为云端共享配置，请使用导入配置替换服务端配置。", true);
+    return;
+  }
   const draft = loadLocalDraft(id);
   if (!draft?.config) {
     applyDraftState("privacy", null);
@@ -2176,6 +2211,15 @@ function importLocalConfigFile(file) {
       showToast("导入失败：文件不是本工具导出的配置。", true);
       return;
     }
+    if (state.persistentWorkspace) {
+      if (!window.confirm("导入将替换当前云端配置，但保留订阅地址。继续？")) return;
+      const config = sanitizeLocalDraftConfig(payload.config);
+      const result = await restoreDraftToWorkspace(config, null, sanitizeLocalDraftNodeState(payload.node_state));
+      if (!result?.ok) return;
+      await reloadWorkspaceData();
+      showToast("云端配置已导入，请点击保存并发布。");
+      return;
+    }
     const draft = saveLocalDraftPayload(payload, { activate: true });
     if (!draft?.draft_id) {
       showToast("导入失败：配置内容无效。", true);
@@ -2262,6 +2306,10 @@ async function exitDraftMode() {
 }
 
 async function clearCurrentSession() {
+  if (state.persistentWorkspace) {
+    showToast("云端共享配置不会通过清空会话删除；如需重置，请先导出备份。", true);
+    return;
+  }
   const currentMode = state.draftMode;
   let nextMode =
     currentMode === "draft_detected" ? "draft_detected" : "privacy";
@@ -2280,7 +2328,7 @@ async function clearCurrentSession() {
 }
 
 async function deleteCurrentWorkspace() {
-  if (!state.workspaceId) return;
+  if (!state.workspaceId || state.persistentWorkspace) return;
   await fetchJSON(`/api/workspaces/${encodeURIComponent(state.workspaceId)}`, {
     method: "DELETE",
   });
@@ -3001,9 +3049,11 @@ async function loadConfig() {
     const draftSnapshot = snapshotDraftState();
     const workspaceId = state.workspaceId;
     const workspaceExpiresAt = state.workspaceExpiresAt;
+    const persistentWorkspace = state.persistentWorkspace;
     applyDefaultState();
     state.workspaceId = workspaceId;
     state.workspaceExpiresAt = workspaceExpiresAt;
+    state.persistentWorkspace = persistentWorkspace;
     restoreDraftState(draftSnapshot);
     renderSessionBanner();
     return;
@@ -3064,6 +3114,10 @@ function fillFormFromConfig(config) {
   state.customRules = Array.isArray(render.custom_rules)
     ? render.custom_rules
     : [];
+  state.customGroups = Array.isArray(render.custom_proxy_groups)
+    ? deepClone(render.custom_proxy_groups) : [];
+  resetPolicyGroupForm();
+  renderPolicyGroups();
   state.additionalRules = normalizeAdditionalRuleLines(render.additional_rules);
   state.externalConfig = {
     ...DEFAULT_RENDER.external_config,
@@ -3246,9 +3300,96 @@ function renderRuleSubtab() {
   if (!isBuiltin) {
     syncCustomRuleFormVisibility();
     renderAdditionalRules();
+    renderPolicyGroups();
     renderCustomRuleList();
     renderCustomRulePreview();
   }
+}
+
+function policyGroupMembers() {
+  return [...new Set(getValue("policy-group-members").split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
+}
+
+function renderPolicyGroupChoices() {
+  const select = document.getElementById("policy-node-select");
+  if (!select) return;
+  const nodes = (state.allNodes || []).filter(n => n.enabled !== false && n.id && n.name);
+  select.innerHTML = '<option value="">请选择节点</option>' + nodes.map(node =>
+    `<option value="${escapeHtml(node.name + " [node:" + node.id + "]")}">${escapeHtml(node.name)}</option>`).join("");
+  const targets = document.getElementById("custom-rule-target-group-options");
+  if (targets) {
+    const groups = ["🚀 节点选择", "⚡ 自动选择", "🐟 漏网之鱼", "DIRECT", "REJECT", "PROXY",
+      ...state.customGroups.filter(g => g.enabled !== false).map(g => g.name)];
+    targets.innerHTML = [...new Set(groups)].map(name => `<option value="${escapeHtml(name)}"></option>`).join("");
+  }
+}
+
+function renderPolicyGroups() {
+  const list = document.getElementById("policy-group-list");
+  if (!list) return;
+  const types = {fallback:"故障转移", select:"手动选择", "url-test":"自动测速", relay:"链式代理"};
+  list.innerHTML = state.customGroups.length ? state.customGroups.map((group, i) => `
+    <div class="custom-rule-editor-panel"><strong>${escapeHtml(group.name)}</strong>
+    <p class="field-help">${escapeHtml(types[group.type] || group.type)} · ${escapeHtml((group.members || []).map(member => member.replace(/ \[node:[^\]]+\]$/, "")).join(" → "))}${group.enabled === false ? " · 已停用" : ""}</p>
+    <div class="rule-actions-row"><button class="ghost-button small-button" data-policy-edit="${i}" type="button">编辑</button>
+    <button class="ghost-button small-button" data-policy-delete="${i}" type="button">删除</button></div></div>`).join("") :
+    '<p class="field-help">还没有自定义出口策略组。</p>';
+  list.querySelectorAll("[data-policy-edit]").forEach(button => button.addEventListener("click", () => {
+    const i = Number(button.dataset.policyEdit);
+    const group = state.customGroups[i];
+    setValue("policy-group-edit-index", String(i));
+    setValue("policy-group-name", group.name);
+    setValue("policy-group-type", group.type);
+    setValue("policy-group-members", (group.members || []).join("\n"));
+    setValue("policy-group-url", group.url || "https://www.gstatic.com/generate_204");
+    setValue("policy-group-interval", group.interval || 60);
+  }));
+  list.querySelectorAll("[data-policy-delete]").forEach(button => button.addEventListener("click", () => {
+    const i = Number(button.dataset.policyDelete);
+    if (window.confirm("删除策略组？请同步修改引用该组的规则。")) {
+      state.customGroups.splice(i, 1);
+      resetPolicyGroupForm();
+      renderPolicyGroups();
+    }
+  }));
+  renderPolicyGroupChoices();
+}
+
+function resetPolicyGroupForm() {
+  setValue("policy-group-edit-index", "");
+  setValue("policy-group-name", "");
+  setValue("policy-group-type", "fallback");
+  setValue("policy-group-members", "");
+  setValue("policy-group-url", "https://www.gstatic.com/generate_204");
+  setValue("policy-group-interval", "60");
+}
+
+function savePolicyGroup() {
+  const name = getValue("policy-group-name").trim();
+  const type = getValue("policy-group-type");
+  const members = policyGroupMembers();
+  const rawIndex = getValue("policy-group-edit-index");
+  const index = rawIndex === "" ? -1 : Number(rawIndex);
+  const url = getValue("policy-group-url").trim();
+  const interval = Number(getValue("policy-group-interval"));
+  if (!name || !members.length || name.includes(",") || members.includes(name)) {
+    showToast("请填写合法组名和至少一个成员，不能引用自己。", true);
+    return;
+  }
+  if (state.customGroups.some((g, i) => i !== index && g.name === name)) {
+    showToast("策略组名称已存在。", true);
+    return;
+  }
+  if (["fallback", "url-test"].includes(type) && (!/^https?:\/\//i.test(url) || !Number.isInteger(interval) || interval < 15)) {
+    showToast("请输入有效探测 URL 和至少 15 秒的整数间隔。", true);
+    return;
+  }
+  const group = {name, type, members, enabled:true, ...( ["fallback","url-test"].includes(type) ? {url, interval} : {})};
+  if (index >= 0) state.customGroups.splice(index, 1, group);
+  else state.customGroups.push(group);
+  resetPolicyGroupForm();
+  renderPolicyGroups();
+  showToast(state.persistentWorkspace ? "策略组已编辑，请保存并发布。" : "策略组已编辑，请生成订阅。");
 }
 
 function renderAdditionalRules() {
@@ -5520,6 +5661,7 @@ function buildConfigFromForm(options = {}) {
     enabled_rules:
       !activeOnly || activeMode === "rules" ? Array.from(state.enabledRules) : [],
     custom_rules: !activeOnly || activeMode === "rules" ? state.customRules : [],
+    custom_proxy_groups: !activeOnly || activeMode === "rules" ? state.customGroups : [],
     additional_rules:
       !activeOnly || activeMode === "rules"
         ? normalizeAdditionalRuleLines(getValue("additional-rules-input"))
@@ -5628,7 +5770,7 @@ async function generateSubscription() {
     stopGenerateProgressPolling();
     renderResult();
     updateSummary();
-    showToast("订阅链接已生成。");
+    showToast(state.persistentWorkspace ? "已保存并发布，客户端刷新原订阅即可。" : "订阅链接已生成。");
     void postGenerateRefresh();
   } catch (error) {
     state.generateStatus = "error";
@@ -5935,6 +6077,8 @@ function renderResult() {
     generateButton.disabled = state.generationInFlight;
     if (state.generateStatus === "generating") {
       setButtonIconText(generateButton, "生成中...");
+    } else if (state.persistentWorkspace) {
+      setButtonIconText(generateButton, "保存并发布");
     } else if (state.generateStatus === "success") {
       setButtonIconText(generateButton, "重新生成配置");
     } else {
@@ -6241,6 +6385,7 @@ async function loadNodePage(request) {
   }
 
   state.allNodes = Array.isArray(response.nodes) ? response.nodes : [];
+  renderPolicyGroupChoices();
   state.filteredNodes = state.allNodes;
   state.nodes = state.allNodes;
   state.nodeSummary = response.summary || {

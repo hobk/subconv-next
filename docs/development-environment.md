@@ -123,8 +123,8 @@ are lost.
 
 - `config/config.json` is the tracked baseline configuration.
 - Do not place real subscription URLs or node credentials in tracked files.
-- `SUBCONV_ACCESS_TOKEN` protects management routes and must be at least 24
-  random characters for a non-loopback listener.
+- `SUBCONV_ACCESS_TOKEN` protects management routes and must be non-empty for
+  a non-loopback listener. Use a long random value for public deployments.
 - `SUBCONV_PUBLIC_CONVERTER=true` enables anonymous, isolated converter
   workspaces while management routes remain protected by the token.
 - `SUBCONV_MAX_WORKSPACES`, `SUBCONV_MAX_PUBLICATIONS`, and

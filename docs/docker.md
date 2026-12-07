@@ -134,7 +134,7 @@ Docker supports these environment variables:
 | `SUBCONV_DATA_DIR` | `/data` | Runtime state, cache, logs, and published subscriptions. |
 | `SUBCONV_PUBLIC_BASE_URL` | empty | Public origin used in generated subscription links. |
 | `SUBCONV_LOG_LEVEL` | `info` | Service and render log level. |
-| `SUBCONV_ACCESS_TOKEN` | empty | Management UI/API token. Required and at least 24 characters when `SUBCONV_HOST` is non-loopback, including the default container listener. |
+| `SUBCONV_ACCESS_TOKEN` | empty | Management UI/API token. Required when `SUBCONV_HOST` is non-loopback, including the default container listener. Use a long random value for public deployments. |
 | `SUBCONV_PUBLIC_CONVERTER` | `false` | Expose the workspace-isolated converter UI without a login. |
 | `SUBCONV_TRUST_PROXY_HEADERS` | `false` | Use the first `X-Forwarded-For`/`X-Real-IP` address for built-in limits. Enable only when the backend is reachable exclusively through a trusted proxy. |
 | `SUBCONV_ALLOW_INSECURE_PUBLIC` | `false` | Disable management login on a non-loopback listener. Preview use only. |

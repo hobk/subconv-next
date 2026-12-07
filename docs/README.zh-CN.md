@@ -11,6 +11,7 @@ Docker 是推荐的部署方式。项目也包含基于 procd、UCI、rpcd、ACL
 - 聚合多个订阅源，使用稳定来源 ID、名称和可选 Emoji 前缀。
 - 解析 Base64 订阅、Clash/Mihomo YAML 和单节点 URI。
 - 支持节点编辑、禁用、删除、恢复、批量改名和手动节点。
+- 管理员登录后使用单一服务端持久化工作区，多设备共享节点、规则和策略配置；匿名公开转换仍使用隔离的临时工作区。
 - 支持内置规则预设、自定义规则、远程规则集和自定义策略组。
 - 可选生成国家组和国家自动测速组。
 - 聚合上游 `Subscription-Userinfo`，展示流量用量和到期时间。
@@ -61,7 +62,7 @@ docker compose up -d
 curl -fsS http://127.0.0.1:9876/healthz
 ```
 
-访问 <http://127.0.0.1:9876/>，使用 `SUBCONV_ACCESS_TOKEN` 登录。请妥善保存生成的令牌，并在更新时复用，不要将其提交到仓库。
+访问 <http://127.0.0.1:9876/>，使用 `SUBCONV_ACCESS_TOKEN` 登录。公网部署应使用高强度随机令牌；应用要求令牌非空，并通过登录限流缓解暴力尝试。请妥善保存令牌，不要将其提交到仓库。
 
 此方式需要 Docker Engine 和 Compose v2 插件。只有 Docker Engine 时，可按 [独立 Docker 启动说明](docker.md#standalone-docker) 部署。局域网访问时，在启动前设置 `SUBCONV_HOST_BIND=0.0.0.0`，并保留高强度 Access Token。本地镜像构建、更新、持久化、备份和反向代理说明见 [Docker 部署](docker.md)。
 

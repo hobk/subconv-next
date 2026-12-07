@@ -54,7 +54,7 @@ subconv-next generate
 | `SUBCONV_DATA_DIR` | `/data` | Runtime data directory. |
 | `SUBCONV_PUBLIC_BASE_URL` | empty | Public origin used in generated subscription links. |
 | `SUBCONV_LOG_LEVEL` | `info` | Service and renderer log level. |
-| `SUBCONV_ACCESS_TOKEN` | empty | Management password and API token. Required and at least 24 characters on every non-loopback listener, including the default Docker listener. |
+| `SUBCONV_ACCESS_TOKEN` | empty | Management password and API token. Required on every non-loopback listener, including the default Docker listener. Use a long random value for public deployments. |
 | `SUBCONV_PUBLIC_CONVERTER` | `false` | Allow anonymous access to the workspace-isolated converter UI and approved converter APIs. |
 | `SUBCONV_TRUST_PROXY_HEADERS` | `false` | Trust proxy-provided client IP headers for in-process rate limits; only use behind a private trusted proxy. |
 | `SUBCONV_ALLOW_INSECURE_PUBLIC` | `false` | Explicitly disable management authentication. Preview use only. |

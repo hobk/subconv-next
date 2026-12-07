@@ -75,6 +75,7 @@ type workspaceResponse struct {
 	OK          bool   `json:"ok"`
 	WorkspaceID string `json:"workspace_id"`
 	ExpiresAt   string `json:"expires_at"`
+	Persistent  bool   `json:"persistent,omitempty"`
 }
 
 type publishedStatusResponse struct {
@@ -573,7 +574,13 @@ func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodPost)
 		return
 	}
-	ref, err := s.createWorkspace()
+	var ref workspaceRef
+	var err error
+	if s.snapshotConfig().Service.PublicConverter {
+		ref, err = s.createWorkspace()
+	} else {
+		ref, err = s.getOrCreateManagedWorkspace()
+	}
 	if err != nil {
 		if errors.Is(err, errWorkspaceLimitReached) {
 			w.Header().Set("Retry-After", "3600")
@@ -587,6 +594,7 @@ func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 		OK:          true,
 		WorkspaceID: ref.ID,
 		ExpiresAt:   formatTime(s.workspaceExpiresAt(ref.Meta)),
+		Persistent:  ref.Meta.Persistent,
 	})
 }
 
@@ -623,6 +631,10 @@ func (s *Server) handleWorkspaceSubroutes(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := s.deleteWorkspace(id); err != nil {
+		if errors.Is(err, errPersistentWorkspace) {
+			writeAPIError(w, http.StatusConflict, "PERSISTENT_WORKSPACE", "the shared server workspace cannot be deleted")
+			return
+		}
 		handleWorkspaceError(w, err)
 		return
 	}

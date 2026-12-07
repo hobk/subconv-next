@@ -14,3 +14,5 @@ subconv-next-linux-*
 !openwrt/
 !openwrt/subconv-next/
 !openwrt/subconv-next/**
+
+.env.*
