@@ -49,3 +49,15 @@ private managed workspace; public converter mode does not expose them.
 A custom short alias or a tokenless link exposes the complete subscription YAML
 (including proxy credentials) to anyone able to reach that URL. Use these modes
 only with a trusted local/private network or another access-control layer.
+
+
+## Batch import node URIs
+
+In the **手动节点** section, use **批量导入 URI** to paste one node URI per line.
+The parser accepts the URI schemes already supported by the converter, including
+VLESS, VMess, Shadowsocks/SSR, Trojan, Hysteria2, TUIC, AnyTLS, Mieru,
+WireGuard, HTTP and SOCKS5.
+Preview reports the number of valid nodes and line-numbered parse errors. Valid
+lines can be imported even when other lines fail; blank lines and `#` comments
+are ignored, and exact URI duplicates already present in the current manual-node
+list are skipped. Each imported URI becomes its own editable manual-node entry.

@@ -143,10 +143,11 @@
                       <span class="section-badge" data-icon-name="code"></span>
                       <div>
                         <h3>手动节点</h3>
-                        <p>用于粘贴单个节点 URI 或 WireGuard 配置片段。</p>
+                        <p>支持单个节点、逐行粘贴多个节点 URI，或使用批量导入。</p>
                       </div>
                     </div>
                     <div class="manual-header-actions">
+                      <button id="batch-import-nodes-btn" class="ghost-button small-button" type="button">批量导入 URI</button>
                       <button id="add-inline-btn" class="secondary-button small-button hidden" type="button">添加手动节点</button>
                       <label class="manual-enable-switch" title="关闭后手动节点配置会保留，但不参与生成">
                         <span>启用手动节点</span>
@@ -857,6 +858,29 @@ time.*</textarea>
           <div class="modal-actions">
             <button id="restore-all-deleted-nodes-btn" class="primary-button" type="button">恢复全部</button>
             <button class="ghost-button" type="button" data-close-dialog="restore-deleted-dialog">关闭</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="batch-node-import-dialog" class="modal-dialog">
+        <form method="dialog" class="modal-shell">
+          <div class="modal-head">
+            <div>
+              <h3>批量导入节点链接</h3>
+              <p class="meta-text">每行粘贴一个节点 URI，支持 VLESS、VMess、Shadowsocks/SSR、Trojan、Hysteria2、TUIC、AnyTLS、Mieru、WireGuard、HTTP/SOCKS5 等格式。</p>
+            </div>
+            <button class="icon-button" type="button" data-close-dialog="batch-node-import-dialog">×</button>
+          </div>
+          <div class="field">
+            <label for="batch-node-import-textarea">节点链接</label>
+            <textarea id="batch-node-import-textarea" rows="12" class="code-textarea" placeholder="vless://uuid-1@example.com:443?security=tls&amp;type=tcp#香港-01&#10;vless://uuid-2@example.com:443?security=reality&amp;type=tcp&amp;pbk=public-key#日本-02&#10;vless://uuid-3@example.com:443?security=tls&amp;type=ws&amp;path=%2Fws#新加坡-03"></textarea>
+            <p class="field-help">支持多行粘贴；空行和以 # 开头的注释会自动忽略。解析失败的行会标出行号，其他有效节点仍可导入。</p>
+          </div>
+          <div id="batch-node-import-result" class="manual-node-result" aria-live="polite">粘贴链接后点击“解析预览”。</div>
+          <div class="modal-actions">
+            <button id="preview-batch-nodes-btn" class="secondary-button" type="button">解析预览</button>
+            <button id="apply-batch-nodes-btn" class="primary-button" type="button" disabled>导入有效节点</button>
+            <button class="ghost-button" type="button" data-close-dialog="batch-node-import-dialog">取消</button>
           </div>
         </form>
       </dialog>

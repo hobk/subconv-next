@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -205,5 +207,38 @@ func TestDeleteCustomNodeUsesEditorID(t *testing.T) {
 				t.Fatalf("custom node survived deletion: %s", data)
 			}
 		})
+	}
+}
+
+func TestAddMultipleVLESSCustomNodes(t *testing.T) {
+	cfg := model.DefaultConfig()
+	cfg.Service.StatePath = filepath.Join(t.TempDir(), "state.json")
+	server, cfg := newTestServer(t, cfg)
+	workspace := createWorkspaceRefForTest(t, server, cfg).ID
+	content := strings.Join([]string{
+		"vless://uuid-hk@hk.example.com:443?security=tls&type=tcp&sni=hk.example.com#HK-01",
+		"vless://uuid-jp@jp.example.com:8443?security=reality&type=tcp&sni=jp.example.com&pbk=public-key&sid=abcd#JP-02",
+		"vless://uuid-sg@sg.example.com:443?security=tls&type=ws&sni=sg.example.com&path=%2Fws#SG-03",
+	}, "\n")
+	nodeDeletionRequest(t, server, workspace, http.MethodPost, "/api/nodes/custom", customNodeRequest{Content: content, ContentType: "uri"}, http.StatusOK)
+	var listed nodeListResponse
+	if err := json.Unmarshal(nodeDeletionRequest(t, server, workspace, http.MethodGet, "/api/nodes?all=1", nil, http.StatusOK), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Nodes) != 3 {
+		t.Fatalf("imported %d nodes, want 3: %#v", len(listed.Nodes), listed.Nodes)
+	}
+	want := map[string]string{"HK-01": "hk.example.com", "JP-02": "jp.example.com", "SG-03": "sg.example.com"}
+	for _, node := range listed.Nodes {
+		if node.Type != string(model.ProtocolVLESS) {
+			t.Fatalf("node %q has type %q, want vless", node.Name, node.Type)
+		}
+		if want[node.Name] != node.Server {
+			t.Fatalf("node %q server = %q, want %q", node.Name, node.Server, want[node.Name])
+		}
+		delete(want, node.Name)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing imported nodes: %#v", want)
 	}
 }

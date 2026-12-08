@@ -713,6 +713,7 @@ const state = {
   siteLogoRequests: {},
   subscriptions: [],
   inlineEntries: [],
+  batchNodeImportPreview: null,
   manualNodesEnabled: true,
   allNodes: [],
   filteredNodes: [],
@@ -948,6 +949,10 @@ function bindEvents() {
     .getElementById("save-current-draft-copy-btn")
     .addEventListener("click", () => persistLocalDraft(false));
   document.getElementById("add-inline-btn").addEventListener("click", addInlineEntry);
+  document.getElementById("batch-import-nodes-btn").addEventListener("click", openBatchNodeImportDialog);
+  document.getElementById("preview-batch-nodes-btn").addEventListener("click", previewBatchNodeImport);
+  document.getElementById("apply-batch-nodes-btn").addEventListener("click", importBatchNodeEntries);
+  document.getElementById("batch-node-import-textarea").addEventListener("input", invalidateBatchNodeImportPreview);
   document
     .getElementById("manual-nodes-enabled")
     .addEventListener("change", () => {
@@ -5032,6 +5037,164 @@ function renderInlineManager() {
       });
     });
   updateSubscriptionSummary();
+}
+
+function openBatchNodeImportDialog() {
+  state.batchNodeImportPreview = null;
+  setValue("batch-node-import-textarea", "");
+  const result = document.getElementById("batch-node-import-result");
+  if (result) {
+    result.textContent = "粘贴链接后点击“解析预览”。";
+    result.className = "manual-node-result";
+  }
+  const importButton = document.getElementById("apply-batch-nodes-btn");
+  if (importButton) {
+    importButton.disabled = true;
+    importButton.textContent = "导入有效节点";
+  }
+  const dialog = document.getElementById("batch-node-import-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+function invalidateBatchNodeImportPreview() {
+  state.batchNodeImportPreview = null;
+  const result = document.getElementById("batch-node-import-result");
+  if (result) {
+    result.textContent = "内容已修改，请重新解析预览。";
+    result.className = "manual-node-result";
+  }
+  const importButton = document.getElementById("apply-batch-nodes-btn");
+  if (importButton) {
+    importButton.disabled = true;
+    importButton.textContent = "导入有效节点";
+  }
+}
+
+async function previewBatchNodeImport() {
+  const rawText = getValue("batch-node-import-textarea").trim();
+  const resultElement = document.getElementById("batch-node-import-result");
+  const previewButton = document.getElementById("preview-batch-nodes-btn");
+  const importButton = document.getElementById("apply-batch-nodes-btn");
+  if (!rawText) {
+    if (resultElement) {
+      resultElement.textContent = "请先粘贴节点链接。";
+      resultElement.className = "manual-node-result error";
+    }
+    return false;
+  }
+  if (previewButton) previewButton.disabled = true;
+  if (importButton) importButton.disabled = true;
+  if (resultElement) {
+    resultElement.textContent = "正在解析节点链接…";
+    resultElement.className = "manual-node-result";
+  }
+  try {
+    const response = await fetchJSON("/api/parse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: rawText, content_type: "uri" }),
+    });
+    if (getValue("batch-node-import-textarea").trim() !== rawText) return false;
+    if (!response?.ok || !Array.isArray(response.nodes)) {
+      const message = readAPIError(response) || "节点解析失败。";
+      if (resultElement) {
+        resultElement.textContent = message;
+        resultElement.className = "manual-node-result error";
+      }
+      showToast(message, true);
+      return false;
+    }
+
+    const sourceLines = rawText.replace(/\r\n?/g, "\n").split("\n");
+    const candidates = sourceLines
+      .map((content, index) => ({ content: content.trim(), line: index + 1 }))
+      .filter((item) => item.content && !item.content.startsWith("#"));
+    const errors = Array.isArray(response.errors) ? response.errors : [];
+    const errorLines = new Set(errors.map((item) => Number(item.line)).filter((line) => line > 0));
+    const validLines = candidates.filter((item) => !errorLines.has(item.line));
+    if (validLines.length !== response.nodes.length) {
+      const message = "解析结果与原始行无法对应，请检查输入格式后重试。";
+      if (resultElement) {
+        resultElement.textContent = message;
+        resultElement.className = "manual-node-result error";
+      }
+      showToast(message, true);
+      return false;
+    }
+
+    const existingContent = new Set();
+    state.inlineEntries.forEach((entry) => {
+      String(entry.content || "").replace(/\r\n?/g, "\n").split("\n").forEach((line) => {
+        const value = line.trim();
+        if (value) existingContent.add(value);
+      });
+    });
+    const seenContent = new Set(existingContent);
+    const usedNames = new Set(state.inlineEntries.map((entry) => String(entry.name || "").trim()).filter(Boolean));
+    let duplicateCount = 0;
+    const entries = validLines.map((line, index) => {
+      const node = response.nodes[index];
+      if (seenContent.has(line.content)) {
+        duplicateCount += 1;
+        return null;
+      }
+      seenContent.add(line.content);
+      const protocol = String(node.type || "节点").toUpperCase();
+      const baseName = String(node.name || `${protocol} 节点 ${index + 1}`).trim() || `${protocol} 节点 ${index + 1}`;
+      let name = baseName;
+      let suffix = 2;
+      while (usedNames.has(name)) name = `${baseName} (${suffix++})`;
+      usedNames.add(name);
+      return {
+        name,
+        content: line.content,
+        status: "parsed",
+        parsed: { protocol: String(node.type || ""), name: String(node.name || "") },
+        result: `已识别：${inlineNodeSummary(node)}`,
+        line: line.line,
+      };
+    }).filter(Boolean);
+
+    state.batchNodeImportPreview = { rawText, entries, errors, duplicateCount, nodeCount: response.nodes.length };
+    const errorSummary = errors.length
+      ? errors.slice(0, 8).map((item) => `第 ${item.line || "?"} 行：${item.message || "解析失败"}`).join("；")
+      : "无解析错误";
+    if (resultElement) {
+      resultElement.textContent = `解析完成：${response.nodes.length} 个有效节点，${errors.length} 行失败，${duplicateCount} 个重复项将跳过。${errors.length ? ` ${errorSummary}${errors.length > 8 ? `；另有 ${errors.length - 8} 行错误` : ""}` : ""}`;
+      resultElement.className = `manual-node-result ${entries.length ? "success" : "error"}`;
+    }
+    if (importButton) {
+      importButton.disabled = entries.length === 0;
+      importButton.textContent = entries.length ? `导入 ${entries.length} 个节点` : "没有可导入的新节点";
+    }
+    return true;
+  } finally {
+    if (previewButton) previewButton.disabled = false;
+  }
+}
+
+function importBatchNodeEntries() {
+  const preview = state.batchNodeImportPreview;
+  const currentText = getValue("batch-node-import-textarea").trim();
+  if (!preview || preview.rawText !== currentText) {
+    invalidateBatchNodeImportPreview();
+    showToast("内容已变化，请重新解析预览。", true);
+    return false;
+  }
+  if (!preview.entries.length) {
+    showToast("没有可导入的新节点。", true);
+    return false;
+  }
+  preview.entries.forEach((entry) => state.inlineEntries.push(createInlineEntry(entry)));
+  const imported = preview.entries.length;
+  const failed = preview.errors.length;
+  const duplicates = preview.duplicateCount;
+  state.batchNodeImportPreview = null;
+  renderInlineManager();
+  updateSubscriptionSummary();
+  closeDialog("batch-node-import-dialog");
+  showToast(`已导入 ${imported} 个节点${duplicates ? `，跳过 ${duplicates} 个重复项` : ""}${failed ? `，另有 ${failed} 行解析失败` : ""}。`);
+  return true;
 }
 
 function addInlineEntry() {
