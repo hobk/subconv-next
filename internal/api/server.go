@@ -30,6 +30,7 @@ type Server struct {
 	workspaceLogs      map[string][]string
 	workspaceCreateMu  sync.Mutex
 	managedWorkspaceMu sync.Mutex
+	managedLinkMu      sync.Mutex
 	workspaceMetaMu    sync.Mutex
 	workspaceLocks     workspaceLockManager
 	maxWorkspaces      int

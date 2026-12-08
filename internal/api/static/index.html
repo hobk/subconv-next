@@ -519,6 +519,7 @@ time.*</textarea>
               <div id="result-summary-list" class="summary-list side-summary-list"></div>
               <div class="panel-actions">
                 <button id="view-generated-link-btn" class="secondary-button small-button" type="button">查看链接</button>
+                <button id="edit-managed-link-btn" class="ghost-button small-button hidden" type="button">自定义永久链接</button>
                 <button id="rotate-token-btn" class="ghost-button small-button" type="button">重新生成私密链接</button>
                 <button id="delete-published-btn" class="danger-ghost-button small-button" type="button">删除发布</button>
               </div>
@@ -918,6 +919,40 @@ time.*</textarea>
           <div class="modal-actions">
             <button id="apply-restore-published-btn" class="primary-button" type="button">恢复到草稿</button>
             <button class="ghost-button" type="button" data-close-dialog="restore-published-dialog">取消</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="managed-link-dialog" class="modal-dialog narrow-dialog">
+        <form method="dialog" class="modal-shell">
+          <div class="modal-head">
+            <div><h3>自定义永久订阅链接</h3><p class="meta-text">修改地址格式不会重新生成 YAML；原随机私密链接仍然可用。</p></div>
+            <button class="icon-button" type="button" data-close-dialog="managed-link-dialog">×</button>
+          </div>
+          <div class="field">
+            <label for="managed-link-mode">中间路径标识</label>
+            <select id="managed-link-mode">
+              <option value="random">随机私密标识（默认）</option>
+              <option value="custom">自定义标识</option>
+              <option value="none">省略标识</option>
+            </select>
+          </div>
+          <div id="managed-link-alias-wrap" class="field hidden">
+            <label for="managed-link-alias">自定义标识</label>
+            <input id="managed-link-alias" type="text" placeholder="例如 my-profile" maxlength="128" autocomplete="off" spellcheck="false" />
+            <p class="field-help">允许字母、数字及 - _ . ~，不含斜杠。</p>
+          </div>
+          <div class="field">
+            <label for="managed-link-preview">永久链接预览</label>
+            <input id="managed-link-preview" type="text" readonly />
+          </div>
+          <div id="managed-link-warning" class="field hidden">
+            <p class="field-help">自定义短标识或省略标识后，只要能访问此地址即可下载包含节点凭证的 YAML；建议仅在本机或可信内网使用。</p>
+            <label class="checkbox-line"><input id="managed-link-ack" type="checkbox" /> 我了解该链接可被访问者直接下载</label>
+          </div>
+          <div class="modal-actions">
+            <button id="save-managed-link-btn" class="primary-button" type="button">保存链接设置</button>
+            <button class="ghost-button" type="button" data-close-dialog="managed-link-dialog">取消</button>
           </div>
         </form>
       </dialog>

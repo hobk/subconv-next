@@ -29,3 +29,23 @@ prefer a long random token if the endpoint is reachable from the internet.
 
 Back up the complete `/data` directory and the deployment `.env` file before upgrades. Do not
 commit either file or any upstream subscription URLs to Git.
+
+
+## Custom permanent subscription link
+
+After the first successful publication, select **自定义永久链接** in the status panel:
+
+- Random (default): `/s/<random-token>/mihomo.yaml`
+- Custom: `/s/my-profile/mihomo.yaml`
+- Omit the token: `/s/mihomo.yaml`
+
+The selected mode is stored on the server and survives restarts and republishing.
+The original random bearer URL remains valid. Changing the custom alias removes
+the previous alias; explicitly rotating the private token invalidates both the
+old random token and the custom/tokenless link. The filename follows the existing
+output filename setting. Custom links are only available to the authenticated
+private managed workspace; public converter mode does not expose them.
+
+A custom short alias or a tokenless link exposes the complete subscription YAML
+(including proxy credentials) to anyone able to reach that URL. Use these modes
+only with a trusted local/private network or another access-control layer.

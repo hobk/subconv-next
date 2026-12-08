@@ -79,6 +79,9 @@ type workspaceResponse struct {
 }
 
 type publishedStatusResponse struct {
+	LinkMode                string `json:"link_mode,omitempty"`
+	LinkAlias               string `json:"link_alias,omitempty"`
+	PrivateURL              string `json:"private_url,omitempty"`
 	OK                      bool   `json:"ok"`
 	PublishID               string `json:"publish_id,omitempty"`
 	URL                     string `json:"url,omitempty"`
@@ -858,6 +861,9 @@ func (s *Server) handlePublishedSubroutes(w http.ResponseWriter, r *http.Request
 		return
 	}
 	switch {
+	case strings.HasSuffix(path, "/link"):
+		publishID := strings.TrimSuffix(path, "/link")
+		s.handleSetManagedLink(w, r, strings.Trim(publishID, "/"))
 	case strings.HasSuffix(path, "/rotate-token"):
 		publishID := strings.TrimSuffix(path, "/rotate-token")
 		s.handleRotatePublishedToken(w, r, strings.Trim(publishID, "/"))
@@ -892,6 +898,10 @@ func (s *Server) handleRotatePublishedToken(w http.ResponseWriter, r *http.Reque
 	}
 	if _, err := s.loadWorkspacePublished(r, publishID); err != nil {
 		writeAPIError(w, http.StatusNotFound, "PUBLISHED_NOT_FOUND", "published subscription not found")
+		return
+	}
+	if err := s.disableManagedLink(publishID); err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "LINK_SAVE_FAILED", "could not disable custom link")
 		return
 	}
 	published, err := s.rotatePublishedToken(publishID)
@@ -998,9 +1008,12 @@ func (s *Server) validatePublicConverterConfig(cfg model.Config) error {
 }
 
 func (s *Server) publishedStatus(r *http.Request, published publishedRef) publishedStatusResponse {
-	url := publishedURL(s.publicOrigin(r), published.Meta.Token, published.Meta.OutputFilename)
+	url, link := s.managedLinkURL(s.publicOrigin(r), published)
 	userinfoHeader := publishedSubscriptionUserinfoHeader(published.Meta.SubscriptionInfo)
 	return publishedStatusResponse{
+		LinkMode:                link.Mode,
+		LinkAlias:               link.Alias,
+		PrivateURL:              publishedURL(s.publicOrigin(r), published.Meta.Token, published.Meta.OutputFilename),
 		OK:                      true,
 		PublishID:               published.ID,
 		URL:                     url,
@@ -1117,7 +1130,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusInternalServerError, "PUBLISH_FAILED", err.Error())
 		return
 	}
-	subscriptionURL := publishedURL(s.publicOrigin(r), published.Meta.Token, published.Meta.OutputFilename)
+	subscriptionURL, _ := s.managedLinkURL(s.publicOrigin(r), published)
 	writeJSON(w, http.StatusOK, refreshResponse{
 		OK:              true,
 		NodeCount:       outcome.Result.NodeCount,
@@ -1135,13 +1148,33 @@ func (s *Server) handlePublishedSubscriptionYAML(w http.ResponseWriter, r *http.
 	}
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/s/"), "/")
 	parts := strings.Split(path, "/")
-	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+	var token string
+	var err error
+	switch {
+	case len(parts) == 1 && strings.TrimSpace(parts[0]) != "":
+		var pub publishedRef
+		pub, err = s.loadPublishedByManagedPath("", parts[0])
+		if err == nil {
+			token = pub.Meta.Token
+		}
+	case len(parts) == 2 && strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[1]) != "":
+		token, err = url.PathUnescape(parts[0])
+		if err == nil {
+			// Standard token links take precedence over custom aliases.
+			if _, lookupErr := s.loadPublishedByToken(token); lookupErr != nil {
+				var pub publishedRef
+				pub, err = s.loadPublishedByManagedPath(token, parts[1])
+				if err == nil {
+					token = pub.Meta.Token
+				}
+			}
+		}
+	default:
 		http.NotFound(w, r)
 		return
 	}
-	token, err := url.PathUnescape(parts[0])
 	if err != nil || strings.TrimSpace(token) == "" {
-		http.NotFound(w, r)
+		writeAPIError(w, http.StatusNotFound, "SUBSCRIPTION_NOT_FOUND", "subscription not found")
 		return
 	}
 	data, published, shouldLog, err := s.loadPublishedYAML(token)

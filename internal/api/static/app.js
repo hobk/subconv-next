@@ -841,6 +841,11 @@ async function init() {
 }
 
 function bindEvents() {
+  document.getElementById("edit-managed-link-btn").addEventListener("click", openManagedLinkDialog);
+  document.getElementById("managed-link-mode").addEventListener("change", renderManagedLinkPreview);
+  document.getElementById("managed-link-alias").addEventListener("input", renderManagedLinkPreview);
+  document.getElementById("save-managed-link-btn").addEventListener("click", saveManagedLink);
+
   document.getElementById("policy-save-group-btn").addEventListener("click", savePolicyGroup);
   document.getElementById("policy-reset-group-btn").addEventListener("click", resetPolicyGroupForm);
   document.getElementById("policy-load-nodes-btn").addEventListener("click", async () => {
@@ -5983,6 +5988,7 @@ function renderResult() {
   const openButton = document.getElementById("open-generated-url-btn");
   const viewButton = document.getElementById("view-generated-link-btn");
   const rotateButton = document.getElementById("rotate-token-btn");
+  const editLinkButton = document.getElementById("edit-managed-link-btn");
   const deleteButton = document.getElementById("delete-published-btn");
   const generateButton = document.getElementById("generate-btn");
   const summaryRefreshButton = document.getElementById("summary-refresh-btn");
@@ -6087,6 +6093,10 @@ function renderResult() {
   }
   if (summaryRefreshButton) {
     summaryRefreshButton.disabled = state.generationInFlight;
+  }
+  if (editLinkButton) {
+    editLinkButton.classList.toggle("hidden", !state.persistentWorkspace || state.publicConverter);
+    editLinkButton.disabled = !published?.publish_id || state.generationInFlight;
   }
   if (rotateButton) {
     rotateButton.disabled =
@@ -6234,12 +6244,75 @@ async function bindWorkspacePublished(publishID) {
   return true;
 }
 
+async function openManagedLinkDialog() {
+  if (!state.persistentWorkspace || state.publicConverter) return;
+  const response = await fetchJSON("/api/published");
+  if (!response?.ok || !response.publish_id) {
+    showToast("请先保存并发布配置。", true);
+    return;
+  }
+  applyPublishedStatus(response);
+  setValue("managed-link-mode", response.link_mode || "random");
+  setValue("managed-link-alias", response.link_alias || "");
+  setChecked("managed-link-ack", false);
+  renderManagedLinkPreview();
+  const dialog = document.getElementById("managed-link-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+function renderManagedLinkPreview() {
+  const mode = getValue("managed-link-mode");
+  const alias = getValue("managed-link-alias").trim();
+  document.getElementById("managed-link-alias-wrap").classList.toggle("hidden", mode !== "custom");
+  document.getElementById("managed-link-warning").classList.toggle("hidden", mode === "random");
+  const privateURL = state.published?.private_url || state.generatedUrl;
+  try {
+    const url = new URL(privateURL);
+    const filename = url.pathname.split("/").at(-1);
+    if (mode === "custom") url.pathname = "/s/" + encodeURIComponent(alias || "your-alias") + "/" + filename;
+    if (mode === "none") url.pathname = "/s/" + filename;
+    setValue("managed-link-preview", url.toString());
+  } catch { setValue("managed-link-preview", ""); }
+}
+
+async function saveManagedLink() {
+  const publishID = state.published?.publish_id;
+  if (!publishID) return;
+  const mode = getValue("managed-link-mode");
+  const alias = getValue("managed-link-alias").trim();
+  const acknowledged = getChecked("managed-link-ack");
+  if (mode === "custom" && (!/^[A-Za-z0-9._~-]{1,128}$/.test(alias) || alias === "." || alias === "..")) {
+    showToast("请输入 1–128 位合法的路径标识。", true);
+    return;
+  }
+  if (mode !== "random" && !acknowledged) {
+    showToast("请确认链接访问风险。", true);
+    return;
+  }
+  const button = document.getElementById("save-managed-link-btn");
+  button.disabled = true;
+  try {
+    const response = await fetchJSON(`/api/published/${encodeURIComponent(publishID)}/link`, {
+      method: "PUT", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({mode, alias, acknowledge_public: acknowledged}),
+    });
+    if (!response?.ok) {
+      showToast(readAPIError(response) || "链接设置保存失败。", true);
+      return;
+    }
+    applyPublishedStatus(response);
+    closeDialog("managed-link-dialog");
+    showToast("永久链接设置已保存。");
+  } finally { button.disabled = false; }
+}
+
 async function rotatePublishedToken() {
   const publishID = state.published?.publish_id;
   if (!publishID) {
     showToast("当前还没有可轮换的私密链接。", true);
     return;
   }
+  if (state.persistentWorkspace && !window.confirm("重新生成随机私密链接将使旧随机链接及自定义链接失效，确定继续？")) return;
   const response = await fetchJSON(
     `/api/published/${encodeURIComponent(publishID)}/rotate-token`,
     {
